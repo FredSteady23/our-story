@@ -105,7 +105,7 @@
     <canvas id="c" aria-label="Игровое поле"></canvas>
     <div class="box" id="start">
         <h1>Наша история</h1>
-        <p>Собери все суши, донеры, бургеры и сердечки.<br>Берегись препятствий и дойди до ЗАГСа.<br>Стрелки и пробел или кнопки внизу.</p><button id="go">Играть</button></div>
+        <p>Собери все суши, донеры, бургеры и сердечки.<br>Берегись препятствий.<br>Стрелки — ходьба, пробел — прыжок.<br>Кнопки управления внизу.</p><button id="go">Играть</button></div>
     <div class="box" id="ask" hidden>
         <h1>Ты выйдешь за меня?</h1><button id="yes">Да!</button> <button id="no" style="position:relative;background:#59608f">Нет</button></div>
     <div class="box" id="lose" hidden>
@@ -1057,7 +1057,8 @@
                 if (!h.got) {
                     const y = h.y + Math.sin(t / 15 + h.x) * 4;
                     dot(h.x, y, 19, '#ffffff30');
-                    emo(h.e, h.x, y + 10, 28)
+                    if (h.e === '❤️') heart(h.x, y + 1, 11, '#ff3b5c');
+                    else emo(h.e, h.x, y + 10, 28)
                 }
             for (const f of foes) {
                 const m = (f[0] + f[1]) / 2 + Math.sin(t / 32) * (f[1] - f[0]) / 2,

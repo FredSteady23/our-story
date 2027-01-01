@@ -1,0 +1,1172 @@
+<!doctype html>
+<html lang="ru">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Путь к сердцу</title>
+    <meta name="claude:search" content="Мини-игра платформер на русском: нужно прыгать по островкам, собирать сердечки и дойти до финиша. В конце анимация предложения руки и сердца с кольцом и салютом.">
+    <style>
+         :root {
+            --sky: #1d2352;
+            --text: #fff4e6;
+            --pink: #ff5c7a;
+            color-scheme: dark;
+            box-sizing: border-box;
+            padding: env(safe-area-inset-top, 0) 0 env(safe-area-inset-bottom, 0)
+        }
+        
+        html,
+        body {
+            margin: 0;
+            height: 100%;
+            overflow: hidden;
+            background: var(--sky);
+            color: var(--text);
+            font-family: system-ui, sans-serif
+        }
+        
+        body {
+            position: relative;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent
+        }
+        
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block
+        }
+        
+        button {
+            touch-action: none;
+            font: 700 18px system-ui, sans-serif;
+            border: 0;
+            border-radius: 30px;
+            padding: 14px 26px;
+            background: var(--pink);
+            color: #fff;
+            cursor: pointer
+        }
+        
+        button:focus-visible {
+            outline: 3px solid #ffd166
+        }
+        
+        .pad {
+            position: absolute;
+            bottom: 16px;
+            width: 72px;
+            height: 64px;
+            padding: 0;
+            background: #ffffff30;
+            font-size: 26px
+        }
+        
+        #l {
+            left: 14px
+        }
+        
+        #r {
+            left: 96px
+        }
+        
+        #j {
+            right: 14px;
+            width: 96px
+        }
+        
+        .box {
+            position: absolute;
+            left: 0;
+            right: 0;
+            top: 8%;
+            text-align: center;
+            padding: 0 16px
+        }
+        
+        .box h1 {
+            text-shadow: 0 2px 10px #000c, 0 0 3px #000;
+            font: 700 clamp(28px, 7vw, 48px) Georgia, serif;
+            margin: 0 0 12px
+        }
+        
+        [hidden] {
+            display: none!important
+        }
+    </style>
+</head>
+
+<body>
+    <button id="snd" aria-label="Звук" style="position:absolute;top:12px;right:12px;padding:10px 14px;background:#ffffff30">🔊</button>
+    <canvas id="c" aria-label="Игровое поле"></canvas>
+    <div class="box" id="start">
+        <h1>Наша история</h1>
+        <p>Собери все суши, донеры, бургеры и сердечки.<br>Берегись препятствий и дойди до ЗАГСа.<br>Стрелки и пробел или кнопки внизу.</p><button id="go">Играть</button></div>
+    <div class="box" id="ask" hidden>
+        <h1>Ты выйдешь за меня?</h1><button id="yes">Да!</button> <button id="no" style="position:relative;background:#59608f">Нет</button></div>
+    <div class="box" id="lose" hidden>
+        <h1 style="color:#27313d">Сердца закончились…</h1><button id="retry">Играть снова</button></div>
+    <div class="box" id="win" hidden>
+        <h1>Ура! Теперь навсегда вместе</h1><button id="again">Играть снова</button></div>
+    <button class="pad" id="l" aria-label="Влево">◀</button><button class="pad" id="r" aria-label="Вправо">▶</button><button class="pad" id="j" aria-label="Прыжок">▲</button>
+    <script>
+        const $ = id => document.getElementById(id),
+            cv = $('c'),
+            x = cv.getContext('2d'),
+            H = 450;
+        let W = 800,
+            s = 1;
+
+        function size() {
+            s = Math.min(cv.clientHeight / H, cv.clientWidth / 420);
+            cv.width = cv.clientWidth;
+            cv.height = cv.clientHeight;
+            W = cv.width / s
+        }
+        addEventListener('resize', size);
+        size();
+        // x, ширина, высота
+        const plats = [
+            [0, 360, 360],
+            [460, 150, 320],
+            [710, 130, 270],
+            [950, 200, 340],
+            [1270, 90, 290],
+            [1480, 100, 230],
+            [1700, 260, 330],
+            [2080, 110, 300],
+            [2310, 90, 240],
+            [2520, 220, 340],
+            [2860, 100, 290],
+            [3080, 80, 230],
+            [3280, 100, 300],
+            [3500, 240, 350],
+            [3870, 90, 300],
+            [4080, 90, 240],
+            [4290, 130, 190],
+            [4540, 100, 270],
+            [4770, 700, 360]
+        ].map(p => ({
+            x: p[0],
+            w: p[1],
+            y: p[2]
+        }));
+        const E = 4900,
+            foods = ['🍣', '🌯', '🍔', '❤️'];
+        const spots = [
+            [260, 320],
+            [535, 270],
+            [775, 215],
+            [1050, 300],
+            [1315, 240],
+            [1530, 175],
+            [1830, 240],
+            [2135, 250],
+            [2355, 185],
+            [2630, 300],
+            [2910, 240],
+            [3120, 175],
+            [3330, 250],
+            [3620, 260],
+            [3915, 250],
+            [4125, 190],
+            [4355, 135],
+            [4590, 220]
+        ];
+        const foes = [
+            [535, 595, 320],
+            [4815, 4875, 360],
+            [1000, 1130, 340, '🔥'],
+            [1760, 1930, 330, '🛴'],
+            [2560, 2710, 340, '🛒'],
+            [3540, 3710, 350, '🌵']
+        ];
+        let p, items, lives, state = 'start',
+            t = 0,
+            cam = 0,
+            sparks = [],
+            keys = {},
+            buf = 0;
+
+        function reset() {
+            p = {
+                x: 60,
+                y: 360,
+                vy: 0,
+                on: true,
+                coy: 0,
+                safe: 60,
+                sy: 360,
+                face: 1,
+                inv: 0
+            };
+            items = spots.map((h, i) => ({
+                x: h[0],
+                y: h[1],
+                e: foods[i % 4],
+                got: false
+            }));
+            lives = 3;
+            t = 0;
+            cam = 0;
+            sparks = [];
+            keys = {};
+            buf = 0;
+            state = 'start'
+        }
+
+        function hurt() {
+            if (state === 'lose') return;
+            if (--lives < 1) {
+                state = 'lose';
+                t = 0;
+                p.inv = 1e9;
+                keys = {};
+                sparks = [];
+                show('lose');
+                pads(false);
+                [392, 330, 262, 196].forEach((n, i) => beep(n, .45, 'triangle', .15, 0, .5 + i * .35));
+                return
+            }
+            p.x = p.safe;
+            p.y = p.sy;
+            p.vy = 0;
+            p.inv = 90
+        }
+
+        function jump() {
+            if (state === 'play' && !(p.n >= 2)) {
+                p.vy = -11.8;
+                p.n = (p.n || 0) + 1;
+                p.msg = 30;
+                beep(300, .18, 'square', .07, 750);
+                for (let i = 0; i < 10; i++) sparks.push({
+                    x: p.x,
+                    y: p.y,
+                    vx: (i - 4.5) * .6,
+                    vy: -Math.random(),
+                    l: 22,
+                    c: '#fff4e6'
+                })
+            }
+        }
+        let ac, mute = false,
+            note = 0;
+
+        function beep(f, d, type, v, to, at) {
+            if (!ac || mute) return;
+            const n = ac.currentTime + (at || 0),
+                o = ac.createOscillator(),
+                g = ac.createGain();
+            o.type = type || 'square';
+            o.frequency.setValueAtTime(f, n);
+            if (to) o.frequency.exponentialRampToValueAtTime(to, n + d);
+            g.gain.setValueAtTime(v || .08, n);
+            g.gain.exponentialRampToValueAtTime(.001, n + d);
+            o.connect(g);
+            g.connect(ac.destination);
+            o.start(n);
+            o.stop(n + d)
+        }
+        const tune = [523, 659, 784, 659, 587, 698, 880, 698, 523, 659, 784, 1047, 988, 784, 659, 587];
+
+        function audio() {
+            if (ac) {
+                ac.resume();
+                return
+            }
+            const A = window.AudioContext || window.webkitAudioContext;
+            if (!A) return;
+            ac = new A();
+            try {
+                const u = new SpeechSynthesisUtterance(' ');
+                u.volume = 0;
+                speechSynthesis.speak(u)
+            } catch (e) {}
+            setInterval(() => {
+                const n = tune[note % 16];
+                beep(n, .22, 'triangle', .05);
+                if (note % 4 === 0) beep(n / 4, .5, 'sine', .09);
+                note++
+            }, 260)
+        }
+
+        function shout() {
+            if (mute) return;
+            for (let i = 0; i < 3; i++) beep(220, .14, 'sawtooth', .35, 110, i * .16);
+            try {
+                const u = new SpeechSynthesisUtterance('Чёрный список!');
+                u.lang = 'ru-RU';
+                u.volume = 1;
+                u.rate = 1.05;
+                u.pitch = .7;
+                speechSynthesis.cancel();
+                speechSynthesis.speak(u)
+            } catch (e) {}
+        }
+        $('snd').onclick = () => {
+            mute = !mute;
+            $('snd').textContent = mute ? '🔇' : '🔊';
+            $('snd').blur();
+            if (mute) try {
+                speechSynthesis.cancel()
+            } catch (e) {}
+        };
+        addEventListener('blur', () => keys = {});
+
+        function show(id) {
+            ['start', 'ask', 'win', 'lose'].forEach(i => $(i).hidden = i !== id)
+        }
+
+        function pads(v) {
+            ['l', 'r', 'j'].forEach(i => $(i).hidden = !v)
+        }
+        $('go').onclick = () => {
+            audio();
+            state = 'play';
+            show();
+            $('go').blur();
+            window.focus()
+        };
+        $('again').onclick = () => {
+            reset();
+            show('start');
+            pads(true)
+        };
+        $('yes').onclick = () => {
+            audio();
+            state = 'yes';
+            t = 0;
+            show();
+            [523, 659, 784, 1047, 784, 1047].forEach((n, i) => beep(n, .35, 'square', .12, 0, i * .17))
+        };
+        $('retry').onclick = () => {
+            reset();
+            state = 'play';
+            show();
+            pads(true);
+            $('retry').blur();
+            window.focus()
+        };
+        let dodge = 0;
+        const run = e => {
+            e.preventDefault();
+            dodge++;
+            $('no').style.transform = `translate(${[90,-120,60,-60][dodge%4]}px,${[60,90,120,40][dodge%4]}px) scale(${Math.max(.6,1-dodge*.07)})`
+        };
+        $('no').onpointerenter = run;
+        $('no').onpointerdown = run;
+        $('no').onclick = run;
+        const map = {
+            Enter: 'j',
+            KeyZ: 'j',
+            ArrowLeft: 'l',
+            KeyA: 'l',
+            ArrowRight: 'r',
+            KeyD: 'r',
+            Space: 'j',
+            ArrowUp: 'j',
+            KeyW: 'j'
+        };
+        addEventListener('keydown', e => {
+            if (e.key === ' ' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (state === 'play' && !e.repeat) jump();
+                return
+            }
+            if (state === 'play' && map[e.code]) {
+                keys[map[e.code]] = true;
+                if (map[e.code] === 'j' && !e.repeat) jump();
+                e.preventDefault()
+            }
+        });
+        addEventListener('keyup', e => {
+            keys[map[e.code]] = false
+        });
+        ['l', 'r', 'j'].forEach(k => {
+            const b = $(k);
+            b.onpointerdown = e => {
+                e.preventDefault();
+                keys[k] = true;
+                if (k === 'j') jump()
+            };
+            b.onpointerup = b.onpointercancel = b.onpointerleave = () => keys[k] = false
+        });
+        cv.onpointerdown = () => {
+            window.focus();
+            if (state === 'play') jump()
+        };
+        addEventListener('pointerdown', () => window.focus());
+        addEventListener('contextmenu', e => e.preventDefault());
+
+        function emo(e, a, b, n, c) {
+            x.font = n + 'px system-ui';
+            x.textAlign = 'center';
+            x.fillStyle = c || '#fff';
+            x.fillText(e, a, b);
+            x.textAlign = 'left'
+        }
+
+        function heart(a, b, r, c) {
+            x.fillStyle = c;
+            x.beginPath();
+            x.moveTo(a, b + r);
+            x.bezierCurveTo(a - r * 2, b - r * .4, a - r * .7, b - r * 1.5, a, b - r * .4);
+            x.bezierCurveTo(a + r * .7, b - r * 1.5, a + r * 2, b - r * .4, a, b + r);
+            x.fill()
+        }
+
+        function line(c, w, ...pts) {
+            x.strokeStyle = c;
+            x.lineWidth = w;
+            x.lineCap = x.lineJoin = 'round';
+            x.beginPath();
+            pts.forEach((q, i) => i ? x.lineTo(...q) : x.moveTo(...q));
+            x.stroke()
+        }
+
+        function dot(a, b, r, c) {
+            x.fillStyle = c;
+            x.beginPath();
+            x.arc(a, b, r, 0, 7);
+            x.fill()
+        }
+
+        function hero(a, b, dir, k, step) {
+            const air = state === 'play' && !p.on,
+                up = air && p.vy < 0,
+                hip = b - 24 + k * 9,
+                n = hip - 24,
+                h = n - 11,
+                skin = '#f2bd95';
+            x.save();
+            if (air) {
+                x.translate(a, b - 30);
+                x.rotate(dir * Math.max(-.22, Math.min(.22, p.vy * .022)));
+                x.scale(up ? .92 : 1.05, up ? 1.1 : .96);
+                x.translate(-a, 30 - b)
+            }
+            const boot = (u, v) => {
+                x.fillStyle = '#d94a4a';
+                x.fillRect(u - 6 + dir * 3, v - 8, 13, 8);
+                x.fillStyle = '#fff';
+                x.fillRect(u - 6 + dir * 3, v - 2, 14, 3)
+            };
+            if (air) {
+                const t1 = up ? 10 : 3;
+                line('#26304d', 9, [a - 5, hip], [a + dir * 13, hip + t1], [a + dir * 3, b - t1]);
+                line('#26304d', 9, [a + 5, hip], [a - dir * 10, hip + 13], [a - dir * 19, b - 9]);
+                boot(a + dir * 3, b - t1 + 3);
+                boot(a - dir * 19, b - 6)
+            } else if (k > 0) {
+                line('#26304d', 9, [a, hip], [a + dir * 15, hip + 1], [a + dir * 15, b - 4]);
+                line('#26304d', 9, [a, hip], [a - dir * 3, b - 5], [a - dir * 18, b - 5]);
+                boot(a + dir * 15, b);
+                boot(a - dir * 20, b)
+            } else {
+                line('#26304d', 9, [a - 4, hip], [a - 6 - step, b - 5]);
+                line('#26304d', 9, [a + 4, hip], [a + 6 + step, b - 5]);
+                boot(a - 6 - step, b);
+                boot(a + 6 + step, b)
+            }
+            const arm = (q, sw) => {
+                if (k > .5 && q === dir) {
+                    const E1 = [a + q * 15, n + 17],
+                        H1 = [a + q * 23, n + 19];
+                    line('#17171d', 9, [a + q * 10, n + 5], E1);
+                    line('#17171d', 7, E1, H1);
+                    dot(...H1, 4.5, skin);
+                    return
+                }
+                const e = air ? [a + q * 22, n + (up ? -2 : 8)] : [a + q * 17, n + 15],
+                    w = air ? [a + q * 24, n + (up ? -16 : 18)] : [a + q * 16 + sw, n + 28];
+                line('#17171d', 9, [a + q * 11, n + 5], e);
+                line('#17171d', 7, e, w);
+                dot(...w, 4.5, skin)
+            };
+            arm(-dir, -step / 2);
+            x.fillStyle = '#17171d';
+            x.beginPath();
+            x.ellipse(a - dir * 6, n + 1, 11, 8, 0, 0, 7);
+            x.fill();
+            x.beginPath();
+            x.moveTo(a - 11, n);
+            x.lineTo(a + 11, n);
+            x.lineTo(a + 10, hip + 3);
+            x.lineTo(a - 10, hip + 3);
+            x.fill();
+
+            line('#fff', 1.5, [a - 3, n + 2], [a - 3, n + 12]);
+            line('#fff', 1.5, [a + 3, n + 2], [a + 3, n + 12]);
+            line('#3a3a46', 2, [a - 6, hip - 6], [a + 6, hip - 6]);
+            line(skin, 5, [a, n - 4], [a, n + 1]);
+            dot(a, h, 11, skin);
+            x.fillStyle = '#4a2b1a';
+            x.beginPath();
+            x.arc(a, h - 3, 12, Math.PI * .95, Math.PI * 2.05);
+            x.quadraticCurveTo(a + dir * 4, h - 11, a - 12, h);
+            x.fill();
+            for (const u of[0, 7]) {
+                const e = a + dir * u;
+                dot(e, h, 2.4, '#fff');
+                dot(e + dir * .7, h, 1.4, '#222');
+                line('#4a2b1a', 1.4, [e - 3, h - 5], [e + 3, h - 5])
+            }
+            line('#a8324a', 1.5, [a + dir * 2, h + 6], [a + dir * 7, h + 6]);
+            arm(dir, step / 2);
+            x.restore()
+        }
+        // человечек: a,b — точка у ног; k — насколько встал на колено (0..1)
+        function person(a, b, dir, shirt, girl, k, step) {
+            if (!girl) return hero(a, b, dir, k, step);
+            const hip = b - 24 + k * 9,
+                n = hip - 22,
+                h = n - 11,
+                skin = '#ffcfae',
+                hair = girl ? '#6b3324' : '#2b1c1c';
+            const shoe = (u, v) => {
+                x.fillStyle = girl ? '#c22f55' : '#1b1b28';
+                x.beginPath();
+                x.ellipse(u + dir * 3, v - 2, 7, 4, 0, 0, 7);
+                x.fill()
+            };
+            const leg = girl ? skin : '#2f3760';
+            if (k > 0) {
+                line(leg, 7, [a, hip], [a + dir * 14, hip + 1], [a + dir * 14, b - 3]);
+                line(leg, 7, [a, hip], [a - dir * 3, b - 4], [a - dir * 17, b - 4]);
+                shoe(a + dir * 14, b);
+                shoe(a - dir * 19, b)
+            } else {
+                line(leg, 6, [a - 3, hip], [a - 5 - step, b - 3]);
+                line(leg, 6, [a + 3, hip], [a + 5 + step, b - 3]);
+                shoe(a - 5 - step, b);
+                shoe(a + 5 + step, b)
+            }
+            if (girl) {
+                x.fillStyle = hair;
+                x.beginPath();
+                x.ellipse(a - dir * 4, h + 9, 13, 19, 0, 0, 7);
+                x.fill()
+            }
+            line(shirt, 5, [a - dir * 6, n + 4], [a - dir * 11 - step / 2, n + 19]);
+            dot(a - dir * 11 - step / 2, n + 21, 3, skin);
+            x.fillStyle = shirt;
+            x.beginPath();
+            x.moveTo(a - 8, n);
+            x.lineTo(a + 8, n);
+            if (girl) {
+                x.lineTo(a + 5, n + 14);
+                x.lineTo(a + 19, hip + 9);
+                x.quadraticCurveTo(a, hip + 15, a - 19, hip + 9);
+                x.lineTo(a - 5, n + 14)
+            } else {
+                x.lineTo(a + 9, hip + 3);
+                x.lineTo(a - 9, hip + 3)
+            }
+            x.fill();
+            if (girl) {
+                line('#fff4e6', 3, [a - 5, n + 14], [a + 5, n + 14]);
+                for (const u of[-9, 0, 9]) dot(a + u, hip + 6, 1.6, '#fff')
+            } else {
+                x.fillStyle = '#fff';
+                x.beginPath();
+                x.moveTo(a - 4, n);
+                x.lineTo(a + 4, n);
+                x.lineTo(a, n + 11);
+                x.fill();
+                line('#c22f55', 3, [a, n + 3], [a, n + 12]);
+                line('#1b1b28', 3, [a - 9, hip + 1], [a + 9, hip + 1])
+            }
+            line(skin, 4, [a, n - 3], [a, n + 1]);
+            dot(a, h, 11, skin);
+            dot(a - dir * 10, h + 1, 3, skin);
+            x.fillStyle = hair;
+            x.beginPath();
+            x.arc(a, h - 2, 12, Math.PI * .95, Math.PI * 2.05);
+            x.quadraticCurveTo(a, h - 9, a - 12, h - 1);
+            x.fill();
+            for (const u of[0, 7]) {
+                const e = a + dir * u;
+                dot(e, h, 2.6, '#fff');
+                dot(e + dir * .8, h, 1.5, '#222');
+                line(hair, 1.3, [e - 3, h - 5], [e + 3, h - 5])
+            }
+            dot(a - dir * 3, h + 5, 2.5, '#ff8fa399');
+            x.strokeStyle = '#a8324a';
+            x.lineWidth = 1.5;
+            x.beginPath();
+            x.arc(a + dir * 4, h + 4, 3, .3, 2.8);
+            x.stroke();
+            if (girl) {
+                dot(a - dir * 6, h - 10, 4, '#fff');
+                dot(a - dir * 6, h - 10, 1.6, '#ffd166')
+            }
+            line(shirt, 5, [a + dir * 6, n + 4], [a + dir * 11 + step / 2, n + 19]);
+            dot(a + dir * 11 + step / 2, n + 21, 3, skin)
+        }
+        // палата: мягкие стены, окно с решёткой, кровать
+        function ward() {
+            const R = (a, b, w, h, c) => {
+                    x.fillStyle = c;
+                    x.fillRect(a, b, w, h)
+                },
+                m = W / 2;
+            R(0, -cv.height / s, W, cv.height / s + H, '#d5dde0');
+            x.strokeStyle = '#b4c0c6';
+            x.lineWidth = 2;
+            for (let a = m % 70 - 70; a < W; a += 70)
+                for (let b = -420; b < 360; b += 70) {
+                    x.strokeRect(a + 4, b + 4, 62, 62);
+                    dot(a + 35, b + 35, 3, '#b4c0c6')
+                }
+            R(0, 360, W, 90, '#8f9ca3');
+            R(m - 55, 90 + 90, 110, 0, '#1d2352');
+            R(m + 150, 180, 90, 90, '#1d2352');
+            dot(m + 215, 203, 11, '#fff1c9');
+            for (let i = 0; i <= 3; i++) R(m + 148 + i * 29, 180, 5, 90, '#59656c');
+            R(m + 150, 222, 90, 5, '#59656c');
+            // сидящий человек: a — таз, dir — куда смотрит
+            const sit = (a, dir, body, hair, doc) => {
+                const h = 251,
+                    nod = doc && t % 120 < 40 ? Math.sin(t / 5) * 2 : 0;
+                line('#26304d', 15, [a, 326], [a + dir * 38, 328], [a + dir * 40, 356]);
+                line(doc ? '#222' : '#d94a4a', 9, [a + dir * 38, 358], [a + dir * 50, 358]);
+                line(body, 30, [a, 318], [a + dir * 3, 284]);
+                line('#f2bd95', 9, [a + dir * 3, 272], [a + dir * 4, 266]);
+                dot(a + dir * 4, h + nod, 19, '#f2bd95');
+                x.fillStyle = hair;
+                x.beginPath();
+                x.arc(a + dir * 3, h - 4 + nod, 20, Math.PI * .9, Math.PI * 2.1);
+                x.fill();
+                for (const u of[3, 15]) {
+                    dot(a + dir * u, h + nod, 3.6, '#fff');
+                    dot(a + dir * (u + 1), h + 1 + nod, 2, '#222');
+                    if (doc) {
+                        x.strokeStyle = '#333';
+                        x.lineWidth = 1.6;
+                        x.beginPath();
+                        x.arc(a + dir * u, h + nod, 6, 0, 7);
+                        x.stroke()
+                    } else line(hair, 2, [a + dir * u - 5, h - (dir * u < 9 ? 5 : 9)], [a + dir * u + 5, h - (dir * u < 9 ? 9 : 5)])
+                }
+                if (doc) {
+                    line('#888', 2, [a + dir * 9, h - nod * 0], [a + dir * 9, h]);
+                    line('#a8324a', 2, [a + dir * 8, h + 11 + nod], [a + dir * 15, h + 11 + nod])
+                } else {
+                    x.strokeStyle = '#a8324a';
+                    x.lineWidth = 2;
+                    x.beginPath();
+                    x.arc(a + dir * 11, h + 14, 5, 3.5, 5.9);
+                    x.stroke()
+                }
+            };
+            // кушетка и кресло
+            R(m - 160, 326, 130, 18, '#7a4b63');
+            R(m - 166, 282, 18, 62, '#7a4b63');
+            R(m - 150, 344, 8, 16, '#4a2c3c');
+            R(m - 48, 344, 8, 16, '#4a2c3c');
+            R(m + 68, 326, 70, 18, '#5a6b4f');
+            R(m + 124, 268, 18, 76, '#5a6b4f');
+            R(m + 76, 344, 8, 16, '#333');
+            R(m + 124, 344, 8, 16, '#333');
+            sit(m - 110, 1, '#17171d', '#4a2b1a', false);
+            sit(m + 105, -1, '#fff', '#9aa0a6', true);
+            line('#17171d', 11, [m - 108, 290], [m - 92, 314], [m - 74, 316]);
+            dot(m - 72, 316, 6, '#f2bd95');
+            // слеза
+            const ty = 258 + (t % 90) / 90 * 14;
+            x.fillStyle = '#4fc3f7';
+            x.beginPath();
+            x.moveTo(m - 91, ty - 6);
+            x.quadraticCurveTo(m - 85, ty + 4, m - 91, ty + 4);
+            x.quadraticCurveTo(m - 97, ty + 4, m - 91, ty - 6);
+            x.fill();
+            // блокнот и ручка
+            const pen = Math.sin(t / 4) * 4;
+            R(m + 60, 296, 26, 32, '#fff');
+            for (let k = 0; k < 4; k++) R(m + 64, 302 + k * 6, 18, 2, '#9aa0a6');
+            line('#fff', 11, [m + 102, 290], [m + 98, 312], [m + 82 + pen, 310]);
+            dot(m + 82 + pen, 310, 6, '#f2bd95');
+            line('#1d2352', 2.5, [m + 82 + pen, 310], [m + 75 + pen, 301]);
+            // разговор по очереди
+            const talk = ['Расскажите, что случилось?', 'Чёрный список, доктор…', 'Сколько раз?', 'Все три сердца…', 'Попробуем ещё раз.'],
+                n = (t / 150 | 0) % talk.length,
+                who = n % 2 ? -1 : 1;
+            x.font = '700 15px system-ui';
+            const w = x.measureText(talk[n]).width + 24,
+                bx = m + who * 70 - w / 2;
+            x.fillStyle = '#fff';
+            x.beginPath();
+            x.roundRect(bx, 188, w, 34, 14);
+            x.moveTo(m + who * 80, 220);
+            x.lineTo(m + who * 104, 220);
+            x.lineTo(m + who * 96, 236);
+            x.fill();
+            x.fillStyle = '#222';
+            x.textAlign = 'center';
+            x.fillText(talk[n], m + who * 70, 210);
+            x.textAlign = 'left'
+        }
+
+        function update() {
+            t++;
+            if (state === 'play') {
+                const dx = (keys.r ? 4.2 : 0) - (keys.l ? 4.2 : 0);
+                if (dx) p.face = Math.sign(dx);
+                p.x = Math.max(15, p.x + dx);
+                p.inv--;
+                p.msg--;
+                const old = p.y;
+                p.vy += .58;
+                p.y += p.vy;
+                p.on = false;
+                for (const q of plats)
+                    if (p.x + 8 > q.x && p.x - 8 < q.x + q.w && old <= q.y && p.y >= q.y) {
+                        p.y = q.y;
+                        p.vy = 0;
+                        p.on = true;
+                        p.n = 0;
+                        p.safe = q.x + 25;
+                        p.sy = q.y
+                    }
+                if (p.y > H + 60) hurt();
+                for (const h of items)
+                    if (!h.got && Math.abs(h.x - p.x) < 28 && Math.abs(h.y - (p.y - 28)) < 42) {
+                        h.got = true;
+                        beep(880, .1);
+                        beep(1320, .18, 'square', .08, 0, .09)
+                    }
+                for (const f of foes) {
+                    const m = (f[0] + f[1]) / 2 + Math.sin(t / 32) * (f[1] - f[0]) / 2;
+                    if (p.inv <= 0 && Math.abs(m - p.x) < 17 && p.y > f[2] - 16 && p.y <= f[2] + 5) {
+                        shout();
+                        hurt()
+                    }
+                }
+                if (p.x > E && p.on) {
+                    if (items.every(h => h.got)) {
+                        state = 'scene';
+                        t = 0;
+                        pads(false)
+                    } else p.x = E
+                }
+            }
+            if (state === 'yes' && t === 260) show('win');
+            if (state === 'yes' && t > 150 && t % 16 === 1) {
+                const a = cam + 60 + Math.random() * (W - 120),
+                    b = 60 + Math.random() * 180,
+                    c = ['#ff5c7a', '#ffd166', '#8ee6ff', '#c8a2ff'][Math.random() * 4 | 0];
+                beep(160, .5, 'sawtooth', .14, 40);
+                for (let i = 0; i < 36; i++) sparks.push({
+                    x: a,
+                    y: b,
+                    vx: Math.cos(i / 36 * 6.28) * (2 + i % 2),
+                    vy: Math.sin(i / 36 * 6.28) * (2 + i % 2),
+                    l: 60,
+                    c
+                })
+            }
+            sparks.forEach(q => {
+                q.x += q.vx;
+                q.y += q.vy;
+                q.vy += .04;
+                q.l--
+            });
+            sparks = sparks.filter(q => q.l > 0);
+            if (state === 'scene' && t === 230) {
+                state = 'ask';
+                show('ask')
+            }
+            const target = (state === 'play' || state === 'start') ? p.x - W * .4 : (state === 'yes' ? E + 220 : E + 100) - W / 2;
+            cam += (Math.max(0, target) - cam) * .08
+        }
+
+        function draw() {
+            x.setTransform(s, 0, 0, s, 0, cv.height - H * s);
+            if (state === 'lose') {
+                ward();
+                x.setTransform(1, 0, 0, 1, 0, 0);
+                return
+            }
+            const g = x.createLinearGradient(0, 0, 0, H);
+            g.addColorStop(0, '#1d2352');
+            g.addColorStop(1, '#c4648a');
+            x.fillStyle = g;
+            x.fillRect(0, -cv.height / s, W, cv.height / s + H);
+            for (let i = 0; i < 60; i++) dot((i * 137) % W, (i * 53) % 220, 1 + (i % 3) / 3, '#fff8');
+            dot(W - 70, 70, 28, '#fff1c9');
+            const R = (a, b, w, h, c) => {
+                x.fillStyle = c;
+                x.fillRect(a, b, w, h)
+            };
+            const roof = (a, b, w, h, c) => {
+                x.fillStyle = c;
+                x.beginPath();
+                x.moveTo(a - 10, b);
+                x.lineTo(a + w / 2, b - h);
+                x.lineTo(a + w + 10, b);
+                x.fill()
+            };
+            // облака, горы и далёкий город
+            for (let i = 0; i < 5; i++) {
+                const a = ((i * 260 + t * .15 - cam * .1) % (W + 200) + W + 200) % (W + 200) - 100,
+                    b = 60 + (i * 41) % 90;
+                for (const [u, v, r] of[[0, 0, 18], [22, -9, 24], [48, 0, 17]]) dot(a + u, b + v, r, '#ffffff18')
+            }
+            x.translate(-cam * .2, 0);
+            x.fillStyle = '#3d3866';
+            x.beginPath();
+            x.moveTo(0, 450);
+            for (let i = 0; i <= 14; i++) x.lineTo(i * 150, i % 2 ? 180 + (i * 37) % 60 : 300);
+            x.lineTo(2100, 450);
+            x.fill();
+            for (let i = 0; i < 40; i++) {
+                const a = i * 52,
+                    y = 270 + (i * 53) % 70;
+                R(a, y, 40, 180, '#332f5c');
+                for (let k = 0; k < 6; k++)
+                    if ((i + k) % 3) R(a + 8 + (k % 2) * 18, y + 10 + (k >> 1) * 18, 6, 8, '#ffd98a99')
+            }
+            x.translate(cam * .2, 0);
+            // дальний план движется медленнее
+            x.translate(-cam * .5, 0);
+            for (let i = 0; i < 6; i++) {
+                const a = i * 200,
+                    h = 110 + (i * 47) % 70,
+                    y = 360 - h;
+                R(a, y, 130, h + 90, ['#594a7a', '#6d4f73', '#48557f'][i % 3]);
+                roof(a, y, 130, 45, '#33294f');
+                R(a + 95, y - 40, 14, 30, '#33294f');
+                for (let k = 0; k < 4; k++) {
+                    const wx = a + 20 + (k % 2) * 60,
+                        wy = y + 15 + (k >> 1) * 45;
+                    R(wx, wy, 30, 28, (i + k) % 3 ? '#ffd98a' : '#2a2d55');
+                    R(wx + 14, wy, 2, 28, '#33294f');
+                    R(wx, wy + 13, 30, 2, '#33294f');
+                    x.strokeStyle = '#e8d6c8';
+                    x.lineWidth = 2;
+                    x.strokeRect(wx - 1, wy - 1, 32, 30);
+                    R(wx - 8, wy, 6, 28, '#2f7a6b');
+                    R(wx + 32, wy, 6, 28, '#2f7a6b');
+                    R(wx - 4, wy + 30, 38, 5, '#8a5a3b');
+                    for (let q = 0; q < 4; q++) dot(wx + 2 + q * 9, wy + 30, 3, q % 2 ? '#ff9fb2' : '#8fdca8')
+                }
+                for (let r = 1; r < 4; r++) line('#ffffff26', 1.5, [a - 10 + r * 18, y - r * 10], [a + 140 - r * 18, y - r * 10]);
+                for (let r = y + 5; r < 360; r += 12) R(a, r, 130, 1, '#ffffff12');
+                R(a + 50, 315, 30, 45, '#5a3a30');
+                dot(a + 73, 338, 2.5, '#ffd166');
+                R(a + 44, 310, 42, 5, '#e8d6c8');
+                dot(a + 65, 303, 5, '#ffd98a');
+                R(a + 92, y - 43, 20, 5, '#e8d6c8');
+                for (let q = 0; q < 3; q++) {
+                    const u = (t / 2 + q * 20 + i * 9) % 60;
+                    dot(a + 102 + Math.sin(u / 9) * 5 + u * .2, y - 48 - u * .7, 4 + u / 10, '#ffffff1f')
+                }
+            }
+            // ресторан
+            R(1250, 190, 520, 260, '#7a3b4e');
+            R(1250, 150, 520, 40, '#3b2033');
+            R(1330, 154, 360, 32, '#ffd166');
+            R(1334, 157, 352, 26, '#5a1f2e');
+            emo('🥟 УРАЛЬСКИЕ ПЕЛЬМЕНИ 🥟', 1510, 178, 22, '#ffd166');
+            for (let i = 0; i < 27; i++) dot(1258 + i * 19.4, 150, 3.5, (i + (t / 20 | 0)) % 2 ? '#fff3a0' : '#ff9f43');
+            for (let r = 236; r < 360; r += 14)
+                for (let i = (r / 14 & 1) * 14; i < 500; i += 30) R(1252 + i, r, 24, 10, '#ffffff12');
+            for (let i = 0; i < 13; i++) {
+                R(1250 + i * 40, 200, 40, 26, i % 2 ? '#fff4e6' : '#e0485f');
+                dot(1270 + i * 40, 226, 20, i % 2 ? '#fff4e6' : '#e0485f')
+            }
+            for (let i = 0; i < 4; i++) {
+                const a = 1280 + i * 125;
+                R(a, 260, 90, 75, '#ffd98a');
+                emo(['👨‍🍳', '🍷', '🕯️', '🍰'][i], a + 45, 312, 36)
+            }
+            for (let i = 0; i < 4; i++) {
+                const a = 1280 + i * 125;
+                x.strokeStyle = '#ffd166';
+                x.lineWidth = 4;
+                x.strokeRect(a, 260, 90, 75);
+                R(a + 44, 260, 3, 14, '#ffd166');
+                R(a - 6, 336, 102, 8, '#e8d6c8')
+            }
+            for (const a of[1264, 1390, 1515, 1640, 1756]) {
+                line('#3b2033', 2, [a, 246], [a, 262]);
+                dot(a, 272, 16, '#ff9f4333');
+                dot(a, 272, 8, '#ff9f43')
+            }
+            // зоопарк
+            R(1900, 190, 16, 260, '#8a5a3b');
+            R(2140, 190, 16, 260, '#8a5a3b');
+            R(1890, 150, 276, 45, '#3f7a52');
+            emo('ЗООПАРК', 2028, 183, 30);
+            ['🦒', '🐘', '🦁', '🐼', '🦩', '🦓'].forEach((e, i) => {
+                const a = 2190 + i * 95;
+                dot(a + 10, 260, 34, '#3f7a5299');
+                emo(e, a, 345, i ? 52 : 80);
+                for (let k = -2; k < 3; k++) R(a + k * 18, 305, 3, 60, '#c9d1e8aa');
+                R(a - 40, 315, 84, 3, '#c9d1e8aa')
+            });
+            x.translate(cam * .5 - cam, 0);
+            // свадебный дом
+            const hx = E + 40,
+                c = hx + 180,
+                gold = '#e8b84b';
+            // прожекторы
+            for (const d of[-1, 1]) {
+                x.fillStyle = '#fff3c01c';
+                const sw = Math.sin(t / 60) * 40 * d;
+                x.beginPath();
+                x.moveTo(c + d * 170, 360);
+                x.lineTo(c + d * 200 + sw - 35, 0);
+                x.lineTo(c + d * 200 + sw + 35, 0);
+                x.fill()
+            }
+            // стены и фронтон
+            R(hx, 150, 360, 210, '#fff6ee');
+            for (let r = 208; r < 360; r += 19) R(hx, r, 360, 1, '#e7d5cd');
+            x.fillStyle = gold;
+            x.beginPath();
+            x.moveTo(hx - 22, 150);
+            x.lineTo(c, 58);
+            x.lineTo(hx + 382, 150);
+            x.fill();
+            x.fillStyle = '#fff6ee';
+            x.beginPath();
+            x.moveTo(hx + 12, 144);
+            x.lineTo(c, 72);
+            x.lineTo(hx + 348, 144);
+            x.fill();
+            x.lineWidth = 4;
+            x.strokeStyle = gold;
+            for (const u of[-11, 11]) {
+                x.beginPath();
+                x.arc(c + u, 120, 17, 0, 7);
+                x.stroke()
+            }
+            heart(c, 62, 11, '#ff5c7a');
+            emo('💎', c - 11, 108, 14);
+            R(hx - 14, 148, 388, 10, gold);
+            R(hx + 70, 158, 220, 40, '#8b1e3f');
+            x.strokeStyle = gold;
+            x.lineWidth = 3;
+            x.strokeRect(hx + 74, 162, 212, 32);
+            emo('ЗАГС', c, 189, 30, '#ffe08a');
+            // колонны
+            for (const u of[12, 112, 234, 334]) {
+                R(hx + u, 204, 14, 150, '#fff');
+                R(hx + u + 9, 204, 3, 150, '#e3d3cf');
+                R(hx + u - 5, 198, 24, 8, gold);
+                R(hx + u - 5, 352, 24, 8, gold)
+            }
+            // арочные окна
+            for (const u of[69, 291]) {
+                const a = hx + u;
+                dot(a, 238, 29, gold);
+                R(a - 29, 238, 58, 76, gold);
+                dot(a, 238, 24, '#ffd98a');
+                R(a - 24, 238, 48, 71, '#ffd98a');
+                R(a - 1, 214, 2, 95, gold);
+                R(a - 24, 262, 48, 2, gold);
+                for (const d of[-1, 1]) {
+                    x.fillStyle = '#d9647f';
+                    x.beginPath();
+                    x.moveTo(a + d * 24, 218);
+                    x.quadraticCurveTo(a + d * 2, 240, a + d * 18, 308);
+                    x.lineTo(a + d * 24, 308);
+                    x.fill()
+                }
+                R(a - 32, 314, 64, 8, gold);
+                for (let k = 0; k < 7; k++) dot(a - 27 + k * 9, 312, 5, k % 2 ? '#ff9fb2' : '#c22f55')
+            }
+            // дверь и дорожка
+            dot(c, 262, 38, gold);
+            R(c - 38, 262, 76, 98, gold);
+            dot(c, 262, 32, '#8a3550');
+            R(c - 32, 262, 64, 98, '#8a3550');
+            R(c - 1, 232, 2, 128, gold);
+            for (const d of[-1, 1]) {
+                dot(c + d * 8, 312, 3, gold);
+                x.strokeStyle = '#e8b84b88';
+                x.lineWidth = 2;
+                x.strokeRect(c + d * 17 - 10, 272, 20, 76)
+            }
+            for (let k = 0; k <= 18; k++) {
+                const g = Math.PI + k * Math.PI / 18,
+                    a = c + Math.cos(g) * 46,
+                    b = 262 + Math.sin(g) * 46;
+                dot(a, b, 8, '#3f7a52');
+                dot(a, b, 5, ['#fff', '#ff9fb2', '#ff5c7a'][k % 3])
+            }
+            for (let k = 0; k < 3; k++) R(c - 46 - k * 13, 342 + k * 6, 92 + k * 26, 6, k % 2 ? '#d8c4c8' : '#c5adb3');
+            x.fillStyle = '#c22f55';
+            x.beginPath();
+            x.moveTo(c - 24, 342);
+            x.lineTo(c + 24, 342);
+            x.lineTo(c + 46, 360);
+            x.lineTo(c - 46, 360);
+            x.fill();
+            // гирлянда, фонари, кусты
+            for (let k = 0; k <= 24; k++) {
+                const a = hx - 12 + k * 16,
+                    b = 150 + Math.abs(Math.sin(k * Math.PI / 4)) * 7;
+                dot(a, b, 3.5, (k + (t / 18 | 0)) % 2 ? '#fff3a0' : '#ff9fb2')
+            }
+            for (const a of[hx - 40, hx + 400]) {
+                R(a - 2, 262, 4, 98, '#5a4a3a');
+                dot(a, 254, 22, '#ffd16633');
+                dot(a, 254, 10, '#ffe08a');
+                dot(a + (a < c ? 18 : -18), 346, 18, '#3f7a52');
+                emo('💐', a + (a < c ? 44 : -44), 358, 30)
+            }
+            for (const q of plats) {
+                R(q.x, q.y, q.w, H - q.y, '#2c3b4f');
+                R(q.x, q.y, q.w, 10, '#6fbf8b');
+                for (let i = 8; i < q.w - 10; i += 26) {
+                    R(q.x + i, q.y + 22 + (i % 3) * 8, 14, 6, '#43566e');
+                    dot(q.x + i, q.y, 3, i % 52 > 8 ? '#8fdca8' : '#ff9fb2')
+                }
+            }
+            for (const q of plats) {
+                R(q.x, q.y + 10, q.w, 4, '#4a8f68');
+                for (let i = 5; i < q.w; i += 13) line('#8fdca8', 1.5, [q.x + i, q.y], [q.x + i + Math.sin(t / 30 + i) * 2, q.y - 4 - i % 5]);
+                for (let r = 0; r * 18 + q.y + 52 < H; r++)
+                    for (let i = (r % 2) * 22; i < q.w - 34; i += 44) {
+                        x.strokeStyle = '#ffffff12';
+                        x.lineWidth = 1.5;
+                        x.strokeRect(q.x + i + 2, q.y + 50 + r * 18, 40, 15)
+                    }
+                if (q.w >= 150) {
+                    const a = q.x + q.w * .75;
+                    line('#1b2036', 5, [a, q.y], [a, q.y - 95]);
+                    line('#1b2036', 3, [a, q.y - 95], [a + 14, q.y - 95]);
+                    dot(a + 14, q.y - 90, 22, '#ffd16628');
+                    dot(a + 14, q.y - 91, 7, '#ffd166');
+                    const c = q.x + 28;
+                    R(c - 4, q.y - 34, 8, 34, '#6d4632');
+                    for (const [u, v, r] of[[-14, -40, 17], [12, -42, 16], [0, -58, 20]]) dot(c + u, q.y + v, r, '#3f7a52');
+                    for (let k = 0; k < 4; k++) dot(c - 15 + k * 10, q.y - 42 - (k % 2) * 14, 2.5, '#ff9fb2')
+                }
+            }
+            // светлячки
+            for (let i = 0; i < 30; i++) dot(cam + (i * 97 + Math.sin(t / 50 + i) * 30) % W, 200 + (i * 61) % 150 + Math.cos(t / 40 + i) * 12, 1.8, '#fff3a0aa');
+            for (const h of items)
+                if (!h.got) {
+                    const y = h.y + Math.sin(t / 15 + h.x) * 4;
+                    dot(h.x, y, 19, '#ffffff30');
+                    emo(h.e, h.x, y + 10, 28)
+                }
+            for (const f of foes) {
+                const m = (f[0] + f[1]) / 2 + Math.sin(t / 32) * (f[1] - f[0]) / 2,
+                    y = f[2] - 15;
+                dot(m, y, 14, '#fff');
+                dot(m, y, 12.5, '#0a0a0a');
+                x.fillStyle = '#fff';
+                x.font = '900 4.8px system-ui';
+                x.textAlign = 'center';
+                x.fillText('ЧЁРНЫЙ', m, y - .5);
+                x.fillText('СПИСОК', m, y + 5);
+                x.textAlign = 'left'
+            }
+            const end = state === 'scene' || state === 'ask' || state === 'yes';
+            const walk = state === 'scene' ? Math.min(1, t / 70) : 1;
+            const me = end ? p.x + (E + 75 - p.x) * walk : p.x;
+            const kneel = state === 'ask' ? 1 : state === 'scene' ? Math.max(0, Math.min(1, (t - 90) / 40)) : 0;
+            const gx = E + 130,
+                hug = state === 'yes' ? Math.min(1, t / 50) : 0;
+            const go = state === 'yes' ? Math.max(0, Math.min(1, (t - 50) / 110)) : 0,
+                st = go > 0 && go < 1 ? Math.sin(t / 4) * 5 : 0;
+            if (state === 'yes' && t > 30) {
+                R(E + 188, 262, 64, 98, '#ffd98a');
+                dot(E + 220, 262, 32, '#ffd98a');
+                R(E + 185, 250, 8, 110, '#7a354b');
+                R(E + 247, 250, 8, 110, '#7a354b')
+            }
+            x.globalAlpha = state === 'yes' ? Math.max(0, 1 - Math.max(0, t - 160) / 40) : 1;
+            person(gx - hug * 22 + go * (E + 232 - gx + 22), 360, go ? 1 : -1, '#ff8fa3', true, 0, st);
+            if (p.inv <= 0 || t % 10 < 5 || end) person(me + hug * 22 + go * (E + 208 - me - 22), end ? 360 : p.y, end ? 1 : p.face, '#ffd166', false, kneel, (state === 'play' && (keys.l || keys.r)) || walk < 1 ? Math.sin(t / 4) * 5 : st);
+            x.globalAlpha = 1;
+            if (state === 'ask' || (state === 'scene' && t > 140)) {
+                const a = me + 24,
+                    b = 328;
+                x.fillStyle = '#8b1e3f';
+                x.fillRect(a - 9, b + 2, 18, 10);
+                x.fillRect(a - 9, b - 14, 18, 6);
+                x.strokeStyle = '#ffd166';
+                x.lineWidth = 3;
+                x.beginPath();
+                x.arc(a, b - 2, 5, 0, 7);
+                x.stroke();
+                dot(a, b - 8, 3, '#fff');
+                dot(a, b - 8, 6 + Math.sin(t / 8) * 3, '#ffffff55')
+            }
+            if (state === 'yes') {
+                for (let i = 0; i < 14; i++) heart(E + 108 + Math.sin(i * 2 + t / 40) * 90, 360 - ((t + i * 29) % 300), 5 + i % 4, '#ff5c7acc')
+            }
+            sparks.forEach(q => dot(q.x, q.y, 2.5 * q.l / 60 + .5, q.c));
+            x.setTransform(1, 0, 0, 1, 0, 0);
+            if (state === 'play') {
+                const hk = cv.height < 500 ? .72 : 1;
+                x.setTransform(hk, 0, 0, hk, 0, 0);
+                const pw = 316,
+                    box = (a, b, w, h, r, c) => {
+                        x.fillStyle = c;
+                        x.beginPath();
+                        x.roundRect(a, b, w, h, r);
+                        x.fill()
+                    };
+                box(10, 10, pw, 104, 16, '#0d1030d9');
+                x.strokeStyle = '#ffd16699';
+                x.lineWidth = 2;
+                x.stroke();
+                foods.forEach((e, i) => {
+                    const a = 18 + i * 76,
+                        all = items.filter(h => h.e === e),
+                        n = all.filter(h => h.got).length;
+                    box(a, 18, 70, 32, 10, n === all.length ? '#2e8b57' : '#ffffff1c');
+                    emo(e, a + 19, 42, 21);
+                    x.fillStyle = '#fff';
+                    x.font = '700 15px system-ui';
+                    x.fillText(n + '/' + all.length, a + 35, 39)
+                });
+                x.fillStyle = '#ffd166';
+                x.font = '700 12px system-ui';
+                x.fillText('ЖИЗНИ', 20, 72);
+                for (let i = 0; i < 3; i++) heart(82 + i * 28, 68, 9, i < lives ? '#ff3b5c' : '#ffffff2e');
+                x.fillStyle = '#fff';
+                x.font = '700 13px system-ui';
+                x.fillText('Собрано ' + items.filter(h => h.got).length + '/' + items.length, 190, 72);
+                const k = Math.min(1, p.x / E);
+                box(20, 94, 270, 8, 4, '#ffffff26');
+                box(20, 94, Math.max(8, 270 * k), 8, 4, '#ff5c7a');
+                emo('🎓', 20 + 270 * k, 104, 18);
+                emo('💍', 308, 105, 18);
+                if (p.x >= E && items.some(h => !h.got)) {
+                    x.fillStyle = '#fff';
+                    x.font = '700 18px system-ui';
+                    x.fillText('Вернись и собери всё!', 16, 140)
+                }
+            }
+        }
+        let last = performance.now(),
+            acc = 0;
+
+        function loop(now) {
+            acc += Math.min(100, now - last);
+            last = now;
+            while (acc >= 16.6) {
+                update();
+                acc -= 16.6
+            }
+            draw();
+            requestAnimationFrame(loop)
+        }
+        reset();
+        requestAnimationFrame(loop);
+    </script>
+</body>
+
+</html>
